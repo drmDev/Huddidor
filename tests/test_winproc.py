@@ -49,7 +49,10 @@ class WinprocTests(unittest.TestCase):
 
 class NoWritePathTests(unittest.TestCase):
     def test_package_never_writes_process_memory(self):
-        for path in glob.glob(os.path.join(ROOT, 'huddidor', '*.py')):
+        paths = (glob.glob(os.path.join(ROOT, 'huddidor', '**', '*.py'), recursive=True)
+                 + glob.glob(os.path.join(ROOT, 'tools', '*.py')) + [os.path.join(ROOT, 'huddidor.py')])
+        self.assertIn(os.path.join(ROOT, 'tools', 'probe_maxhp.py'), paths)
+        for path in paths:
             with open(path, encoding='utf-8') as file:
                 text = file.read()
             for banned in ('WriteProcessMemory', 'pymem', 'write_float', 'VirtualProtectEx'):

@@ -275,8 +275,11 @@ class HudDisabledTests(unittest.TestCase):
 
 class ReadOnlyTests(unittest.TestCase):
     def test_no_write_apis_anywhere(self):
-        paths = glob.glob(os.path.join(ROOT, 'huddidor', '*.py')) + [os.path.join(ROOT, 'huddidor.py')]
+        paths = (glob.glob(os.path.join(ROOT, 'huddidor', '**', '*.py'), recursive=True)
+                 + glob.glob(os.path.join(ROOT, 'tools', '*.py')) + [os.path.join(ROOT, 'huddidor.py')])
         self.assertIn(os.path.join(ROOT, 'huddidor.py'), paths)
+        self.assertIn(os.path.join(ROOT, 'tools', 'probe_maxhp.py'), paths)
+        self.assertIn(os.path.join(ROOT, 'tools', 'prepare_assets.py'), paths)
         for path in paths:
             with open(path, encoding='utf-8') as file:
                 text = file.read()
