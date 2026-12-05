@@ -210,8 +210,13 @@ class OverlayRenderTests(unittest.TestCase):
         self.assertEqual(self.o._warning.calls[-1], ('hide',))
 
     def test_render_error_disables_only_that_window(self):
+        import contextlib
+        import io
         self.o._layers = None
-        self.o._draw_hud(self.frame())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            self.o._draw_hud(self.frame())
+        self.assertIn('hud window disabled', out.getvalue())
         self.assertTrue(self.o._hud.failed)
         self.assertFalse(self.o._warning.failed)
 
