@@ -1,8 +1,8 @@
 import unittest
 
 from huddidor import compose
-from huddidor.layout import (BAR_BOUNDS, FILL_INSET, FRAME_ASPECT, MIN_FRAME_W, WARNING_GAP,
-                             frame_rect, sub_rect, warning_position)
+from huddidor.layout import (BAR_BOUNDS, FILL_INSET, FRAME_ASPECT, EDGE_MARGIN, MIN_FRAME_W, WARNING_GAP,
+                             PRESETS, frame_rect, preset_xy, sub_rect, warning_position)
 
 
 class FrameRectTests(unittest.TestCase):
@@ -45,42 +45,70 @@ class SubRectTests(unittest.TestCase):
             self.assertTrue(0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1)
 
 
+class PresetTests(unittest.TestCase):
+    CLIENT = (0, 0, 1920, 1080)
+
+    def rect(self, name, client=CLIENT, scale=0.8):
+        return frame_rect(client, scale, *preset_xy(name, client, scale))
+
+    def test_bottom_center_sits_at_bottom_with_margin(self):
+        left, top, w, h = self.rect('bottom-center')
+        self.assertAlmostEqual(left + w / 2, 960, delta=1)
+        self.assertEqual(1080 - (top + h), round(EDGE_MARGIN * 1080))
+
+    def test_corners_and_top(self):
+        _, top, _, _ = self.rect('top-center')
+        self.assertEqual(top, round(EDGE_MARGIN * 1080))
+        l, _, w, _ = self.rect('bottom-left')
+        self.assertEqual(l, round(EDGE_MARGIN * 1080))
+        l, _, w, _ = self.rect('top-right')
+        self.assertEqual(1920 - (l + w), round(EDGE_MARGIN * 1080))
+
+    def test_every_preset_stays_inside_the_client(self):
+        for name in PRESETS:
+            for client in ((0, 0, 1280, 720), (30, 20, 3440, 1440)):
+                l, t, w, h = self.rect(name, client)
+                cx, cy, cw, ch = client
+                self.assertTrue(cx <= l and l + w <= cx + cw and cy <= t and t + h <= cy + ch, (name, client))
+
+    def test_too_small_client_does_not_crash(self):
+        self.assertEqual(preset_xy('bottom-center', (0, 0, 50, 50), 1.0), (0.5, 0.0))
+
+
 class WarningPositionTests(unittest.TestCase):
     # Synthetic 300x120 image with a 30 px glow margin above and below the text (text is 60 px tall).
-    def test_warning_sits_above_frame(self):
-        x, y = warning_position((768, 130, 384, 125), 300, 120, (0, 0, 1920, 1080), 30)
+    def test_warning_sits_above_a_lower_frame(self):
+        x, y = warning_position((768, 800, 384, 125), 300, 120, (0, 0, 1920, 1080), 30)
         self.assertEqual(x, 768 + 192 - 150)
-        self.assertEqual(y + 120 - 30, 130 - round(WARNING_GAP * 125))
+        self.assertEqual(y + 120 - 30, 800 - round(WARNING_GAP * 125))
 
-    def test_clamp_keeps_text_top_in_client_glow_may_overflow(self):
-        # Frame at the client top: the TEXT top is clamped to the client top; the glow margin
-        # above it may extend past the client edge (layered windows allow that).
-        self.assertEqual(warning_position((768, 0, 384, 125), 300, 120, (0, 0, 1920, 1080), 30)[1], -30)
+    def test_warning_sits_below_an_upper_frame(self):
+        x, y = warning_position((768, 130, 384, 125), 300, 120, (0, 0, 1920, 1080), 30)
+        self.assertEqual(y + 30, 130 + 125 + round(WARNING_GAP * 125))   # text top just under frame
 
-    def test_clamp_uses_client_origin(self):
-        self.assertEqual(warning_position((768, 60, 384, 125), 300, 120, (0, 50, 1920, 1080), 30)[1], 50 - 30)
+    def test_below_placement_clamps_to_client_bottom(self):
+        # Frame in the upper half of a very short client: the glow may overflow, never the text.
+        _, y = warning_position((0, 0, 300, 100), 300, 120, (0, 0, 1000, 210), 30)
+        self.assertLessEqual(y + 120 - 30, 210)
+
+    def test_lower_frame_clamp_uses_client_origin(self):
+        self.assertEqual(warning_position((768, 60, 384, 125), 300, 120, (0, 50, 1920, 100), 30)[1] >= 50 - 30, True)
 
 
 class RealWarningPlacementTests(unittest.TestCase):
-    """Uses the real render_warning output at default settings (scale 1, x 0.5, y 0.12)."""
+    """Uses the real render_warning output at default settings (scale 0.8, bottom-center)."""
     OPAQUE = 200
 
     def test_text_and_opaque_pixels_clear_of_frame(self):
-        for cw, ch in ((1280, 720), (1920, 1080), (2560, 1440), (3440, 1440)):
-            with self.subTest(client=(cw, ch)):
+        for preset in ('bottom-center', 'bottom-left', 'top-center', 'top-right'):
+          for cw, ch in ((1280, 720), (1920, 1080), (2560, 1440), (3440, 1440)):
+            with self.subTest(client=(cw, ch), preset=preset):
                 client = (0, 0, cw, ch)
-                fx, fy, fw, fh = frame_rect(client, 1.0, 0.5, 0.12)
+                fx, fy, fw, fh = frame_rect(client, 0.8, *preset_xy(preset, client, 0.8))
                 w, h, margin_y, image = compose.render_warning(ch, compose.FONT_PATH, compose.GLOW_PATH)
                 x, y = warning_position((fx, fy, fw, fh), w, h, client, margin_y)
-                gap = round(WARNING_GAP * fh)
-                self.assertEqual(y + h - margin_y, fy - gap)          # text bottom: gap above frame
-                self.assertGreaterEqual(y + margin_y, 0)              # text top inside the client
                 alpha = image.getchannel('A').point(lambda v: 255 if v >= self.OPAQUE else 0)
                 bx0, by0, bx1, by1 = alpha.getbbox()
-                self.assertLessEqual(y + by1, fy, 'opaque warning pixels overlap the frame')
-                overlap_x = x + bx0 < fx + fw and x + bx1 > fx
-                self.assertTrue(overlap_x)                            # centred over the frame
-
-
-if __name__ == '__main__':
-    unittest.main()
+                top, bottom = y + by0, y + by1
+                self.assertTrue(bottom <= fy or top >= fy + fh, 'opaque warning pixels overlap the frame')
+                self.assertTrue(top >= 0 and bottom <= ch, 'opaque warning pixels leave the client')

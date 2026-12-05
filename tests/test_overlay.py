@@ -4,6 +4,7 @@ import unittest
 from huddidor.config import Config
 from huddidor.controller import HIDDEN, HudState
 from huddidor.health import DANGER, NORMAL
+from huddidor import layout
 from huddidor.layout import frame_rect
 from huddidor.overlay import OverlayModel
 
@@ -24,7 +25,7 @@ class OverlayModelTests(unittest.TestCase):
     def test_shown_when_visible_and_focused(self):
         f = self.m.tick(VISIBLE, RECT, True, 0.0, [])
         self.assertTrue(f.hud_visible)
-        self.assertEqual(f.frame_rect, frame_rect(RECT, 1.0, 0.5, 0.12))
+        self.assertEqual(f.frame_rect, frame_rect(RECT, 0.8, 0.5, layout.preset_xy("bottom-center", RECT, 0.8)[1]))
         self.assertEqual((f.fraction, f.trail, f.text, f.health_state), (1.0, 1.0, '900 / 900 (100%)', NORMAL))
 
     def test_hidden_when_unfocused_or_minimized(self):

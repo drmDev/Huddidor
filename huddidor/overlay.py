@@ -198,11 +198,19 @@ class OverlayModel:
         value = self.trail.update(fraction, now, running=state.combat, max_changed=max_changed)
         return value if self.config.trail_enabled else fraction
 
+    def _frame_rect(self, rect):
+        if not rect:
+            return None
+        cfg = self.config
+        px, py = layout.preset_xy(cfg.position, rect, cfg.scale)
+        return layout.frame_rect(rect, cfg.scale, px if cfg.x is None else cfg.x,
+                                 py if cfg.y is None else cfg.y)
+
     def tick(self, state, rect, focused, now, commands):
         self._commands(commands, now)
         cfg = self.config
         focused = bool(focused) or not self.require_focus
-        frame = layout.frame_rect(rect, cfg.scale, cfg.x, cfg.y) if rect else None
+        frame = self._frame_rect(rect)
         fraction = health.health_fraction(state.hp, state.max_hp) if state.visible else None
         warning = self._warning(state, frame, focused, now)
         if fraction is None:

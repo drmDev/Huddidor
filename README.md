@@ -50,9 +50,10 @@ and a warning is printed.
 | Section | Key | Default | Meaning |
 |---|---|---|---|
 | `[hud]` | `enabled` | `true` | Show the HUD at all. `false` makes Huddidor exit immediately. |
-| `[hud]` | `scale` | `1.0` | Size multiplier, 0.25 to 4.0. |
-| `[hud]` | `x` | `0.5` | Horizontal centre as a fraction of the game window width, 0.0 to 1.0. |
-| `[hud]` | `y` | `0.12` | Top edge as a fraction of the game window height, 0.0 to 1.0. |
+| `[hud]` | `scale` | `0.8` | Size multiplier, 0.25 to 4.0. |
+| `[hud]` | `position` | `bottom-center` | Preset: `bottom-center`, `bottom-left`, `bottom-right`, `top-center`, `top-left`, `top-right`. The `MOVE!` warning goes above a bottom HUD and below a top one. |
+| `[hud]` | `x` | unset | Optional. Overrides the preset's horizontal centre (fraction of the window width, 0.0 to 1.0). |
+| `[hud]` | `y` | unset | Optional. Overrides the preset's top edge (fraction of the window height, 0.0 to 1.0). |
 | `[hud]` | `show_hp` | `true` | Show the current/max hit points text. |
 | `[hud]` | `show_percentage` | `true` | Show the health percentage text. |
 | `[hud]` | `show_threshold_markers` | `true` | Show the low-health threshold notches on the bar. |

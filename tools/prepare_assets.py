@@ -196,7 +196,7 @@ def write_warning_previews(directory, clients=((1280, 720), (1920, 1080), (3440,
     layers = compose.HudLayers()
     for cw, ch in clients:
         client = (0, 0, cw, ch)
-        fx, fy, fw, fh = layout.frame_rect(client, 1.0, 0.5, 0.12)
+        fx, fy, fw, fh = layout.frame_rect(client, 0.8, *layout.preset_xy("bottom-center", client, 0.8))
         hud = compose_hud_at(layers, fw, fh, format_health(270, 900))
         w, h, margin_y, warning = compose.render_warning(ch, compose.FONT_PATH, compose.GLOW_PATH)
         wx, wy = layout.warning_position((fx, fy, fw, fh), w, h, client, margin_y)

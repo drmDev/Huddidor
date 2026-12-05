@@ -3,16 +3,18 @@ import configparser
 import math
 import os
 from dataclasses import dataclass
+from typing import Optional
 
-from huddidor import alert
+from huddidor import alert, layout
 
 
 @dataclass(frozen=True)
 class Config:
     hud_enabled: bool = True
-    scale: float = 1.0
-    x: float = 0.5
-    y: float = 0.12
+    scale: float = 0.8
+    position: str = 'bottom-center'
+    x: Optional[float] = None  # None: taken from the position preset
+    y: Optional[float] = None
     show_hp: bool = True
     show_percentage: bool = True
     show_threshold_markers: bool = True
@@ -33,6 +35,15 @@ def _bool(parser, section, key, default, warnings):
         warnings.append('%s.%s: not a boolean (got %r); using %r'
                         % (section, key, parser.get(section, key), default))
         return default
+
+
+def _position(parser, default, warnings):
+    raw = parser.get('hud', 'position', fallback=default).strip().lower()
+    if raw in layout.PRESETS:
+        return raw
+    warnings.append('hud.position: expected one of %s (got %r); using %r'
+                    % (', '.join(layout.PRESETS), raw, default))
+    return default
 
 
 def _float(parser, section, key, default, warnings, lo=None, hi=None):
@@ -73,6 +84,7 @@ def load_config(path):
     cfg = Config(
         hud_enabled=_bool(parser, 'hud', 'enabled', d.hud_enabled, w),
         scale=_float(parser, 'hud', 'scale', d.scale, w, 0.25, 4.0),
+        position=_position(parser, d.position, w),
         x=_float(parser, 'hud', 'x', d.x, w, 0.0, 1.0),
         y=_float(parser, 'hud', 'y', d.y, w, 0.0, 1.0),
         show_hp=_bool(parser, 'hud', 'show_hp', d.show_hp, w),

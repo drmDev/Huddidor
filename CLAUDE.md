@@ -39,7 +39,7 @@ fakes, never a real game process.
 | `huddidor/controller.py` | `HudController`: state -> `HudState` + fire flag; `clear_warning`, `disconnect()`. |
 | `huddidor/alert.py` | `LowHealthAlert` (threshold/rearm), settings validation, `play_sound`. |
 | `huddidor/config.py` | `load_config(path) -> (Config, warnings)` for `huddidor.ini`. |
-| `huddidor/trail.py` / `layout.py` | Damage trail model / HUD geometry. |
+| `huddidor/trail.py` / `layout.py` | Damage trail model / HUD geometry (position presets, warning placement). |
 | `huddidor/compose.py` | Pillow composition of HUD and warning images from `assets/`. |
 | `huddidor/layered.py` | Click-through layered window wrapper. |
 | `huddidor/overlay.py` | `Overlay` thread: follows the game window (`GameWindow`: title KORRIDOR *and* owner KORRIDOR.exe, cached), draws HUD and warning. |

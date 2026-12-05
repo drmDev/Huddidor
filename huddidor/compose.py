@@ -38,7 +38,7 @@ MARKER_STUB = 0.15               # notch tick length at the inner top and bottom
                                  # fraction of the inner height: clear of the centred text
 MARKER_RIM = 2                   # px (at BASE_WIDTH) each tick reaches into the trough rim
 
-TEXT_SIZE = 0.62
+TEXT_SIZE = 1.0
 TEXT_FILL = (245, 236, 220, 255)
 TEXT_STROKE = (15, 5, 3, 255)
 
@@ -197,19 +197,20 @@ def compose_hud(sized, fraction, trail, text, state, markers):
 
     image.alpha_composite(sized.frame_fg)
 
+    if text:
+        draw = ImageDraw.Draw(image)
+        draw.text(((x0 + x1) / 2, (y0 + y1) / 2), text, font=sized.font, anchor='mm', fill=TEXT_FILL,
+                  stroke_width=sized.stroke, stroke_fill=TEXT_STROKE)
+
     if markers:
-        # Two notch ticks per threshold, on the top and bottom edges, so the text never hides them.
+        # Two notch ticks per threshold, on the top and bottom edges, drawn over the text (which
+        # now fills the bar height) so the thresholds always stay visible.
         mw, mh = sized.marker.size
         rim = mh - max(1, round(MARKER_STUB * ih))
         for at in MARKERS:
             x = x0 + round(iw * at) - mw // 2
             image.alpha_composite(sized.marker, (x, y0 - rim))
             image.alpha_composite(sized.marker, (x, y1 - mh + rim))
-
-    if text:
-        draw = ImageDraw.Draw(image)
-        draw.text(((x0 + x1) / 2, (y0 + y1) / 2), text, font=sized.font, anchor='mm', fill=TEXT_FILL,
-                  stroke_width=sized.stroke, stroke_fill=TEXT_STROKE)
     return image
 
 

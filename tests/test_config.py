@@ -7,9 +7,8 @@ from huddidor.config import Config, load_config
 SPEC_INI = """
 [hud]
 enabled = true
-scale = 1.0
-x = 0.5
-y = 0.12
+scale = 0.8
+position = bottom-center
 show_hp = true
 show_percentage = true
 show_threshold_markers = true
@@ -73,10 +72,18 @@ class ConfigTests(unittest.TestCase):
 
     def test_invalid_values_fall_back_with_warnings(self):
         cfg, warnings = load(dict(hud=dict(scale='huge', x='1.7'), damage_trail=dict(hold_duration='-1')))
-        self.assertEqual((cfg.scale, cfg.x, cfg.hold), (1.0, 0.5, 0.25))
+        self.assertEqual((cfg.scale, cfg.x, cfg.hold), (0.8, None, 0.25))
         self.assertEqual(len(warnings), 3)
         for key in ('hud.scale', 'hud.x', 'damage_trail.hold_duration'):
             self.assertEqual(sum(key in w for w in warnings), 1)
+
+    def test_position_preset(self):
+        cfg, w = load(dict(hud=dict(position=' Top-Right ')))
+        self.assertEqual((cfg.position, w), ('top-right', []))
+        cfg, w = load(dict(hud=dict(position='middle')))
+        self.assertEqual(cfg.position, 'bottom-center')
+        self.assertEqual(len(w), 1)
+        self.assertIn('hud.position', w[0])
 
     def test_range_edges(self):
         cfg, w = load(dict(hud=dict(scale='4.0', x='0', y='1'), damage_trail=dict(hold_duration='5', drain_duration='0')))
@@ -87,7 +94,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_nan_and_inf_rejected(self):
         cfg, w = load(dict(hud=dict(scale='nan', y='inf')))
-        self.assertEqual((cfg.scale, cfg.y), (1.0, 0.12))
+        self.assertEqual((cfg.scale, cfg.y), (0.8, None))
         self.assertEqual(len(w), 2)
 
     def test_bad_alert_thresholds_use_alert_defaults(self):
