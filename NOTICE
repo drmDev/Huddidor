@@ -1,0 +1,21 @@
+NOTICE
+
+This project reuses code from linygany1/korridor-helper:
+https://github.com/linygany1/korridor-helper
+
+The upstream repository, as cloned, does NOT include a license file, and its README
+does not state one. Without an explicit license, the upstream code is not clearly
+licensed for reuse or redistribution.
+
+The following modules were derived from upstream and trimmed for this project:
+  huddidor/gamepath.py   <- tools/gamepath.py
+  huddidor/il2cpp.py     <- tools/il2cpp_code.py (lookup parts only)
+  huddidor/memory.py     <- tools/memreader.py (read-only reads and field lookup)
+  huddidor/cache.py      <- tools/memreader.py build_slot_cache, tools/update_data.py
+
+Status: permission from the upstream author is being sought. Until a license is granted
+by the upstream author, the derived code should be considered the upstream author's work
+and used only as the upstream repository allows. If the author objects, the derived
+files will be removed or rewritten.
+
+The health HUD itself is original to this project.

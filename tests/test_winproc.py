@@ -1,0 +1,40 @@
+"""Tests for winproc (process lookup, read-only access) and the package-wide no-write guard."""
+import glob
+import os
+import sys
+import unittest
+
+from huddidor import winproc
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class WinprocTests(unittest.TestCase):
+    def test_missing_process_returns_none(self):
+        self.assertIsNone(winproc.find_pid('definitely_not_running_huddidor.exe'))
+
+    def test_finds_current_python_process(self):
+        name = os.path.basename(sys.executable)
+        self.assertIsNotNone(winproc.find_pid(name))
+
+    def test_readonly_access_mask_has_no_write_rights(self):
+        PROCESS_VM_WRITE, PROCESS_VM_OPERATION, PROCESS_ALL_ACCESS = 0x20, 0x8, 0x1F0FFF
+        self.assertEqual(winproc.ACCESS & (PROCESS_VM_WRITE | PROCESS_VM_OPERATION), 0)
+        self.assertNotEqual(winproc.ACCESS, PROCESS_ALL_ACCESS)
+
+    def test_module_base_of_own_process(self):
+        base = winproc.module_base(os.getpid(), 'kernel32.dll')
+        self.assertTrue(base and base[0] > 0 and base[1] > 0)
+
+
+class NoWritePathTests(unittest.TestCase):
+    def test_package_never_writes_process_memory(self):
+        for path in glob.glob(os.path.join(ROOT, 'huddidor', '*.py')):
+            with open(path, encoding='utf-8') as file:
+                text = file.read()
+            for banned in ('WriteProcessMemory', 'pymem', 'write_float', 'VirtualProtectEx'):
+                self.assertNotIn(banned, text, path)
+
+
+if __name__ == '__main__':
+    unittest.main()
