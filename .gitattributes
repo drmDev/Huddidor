@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Batch files keep CRLF in the committed blob itself (cmd.exe needs CRLF; -text stops any conversion).
+*.bat -text
+*.png binary
+*.ogg binary
+*.ttf binary
