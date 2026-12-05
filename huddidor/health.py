@@ -22,6 +22,7 @@ def valid_hp(value):
 
 
 def _valid_max(value):
+    # max_hp is capped at 1e6 like hp (a sanity bound, not a game rule).
     return _finite_number(value) and 0 < value <= _HP_LIMIT
 
 
@@ -57,10 +58,16 @@ def format_health(hp, max_hp, show_hp=True, show_percentage=True):
     top = display_max(hp, max_hp)
     parts = []
     if show_hp:
-        parts.append('%d / %d' % (math.ceil(hp), round(top)))
+        shown_hp = math.ceil(hp)
+        parts.append('%d / %d' % (shown_hp, max(round(top), shown_hp)))
     if show_percentage:
-        pct = '%d%%' % math.floor(fraction * 100 + 1e-9)
-        parts.append('(%s)' % pct if show_hp else pct)
+        pct = math.floor(fraction * 100 + 1e-9)
+        if fraction < CRITICAL_AT:
+            pct = min(pct, 19)
+        elif fraction < DANGER_AT:
+            pct = min(pct, 49)
+        text = '%d%%' % pct
+        parts.append('(%s)' % text if show_hp else text)
     return ' '.join(parts)
 
 

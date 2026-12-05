@@ -35,6 +35,16 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(format_health(630, 900, show_hp=False), '70%')
         self.assertEqual(format_health(630, 900, False, False), '')
 
+    def test_percent_never_crosses_state_boundary(self):
+        self.assertEqual(format_health(499999.99999, 1e6, show_hp=False), '49%')
+        self.assertEqual(format_health(199999.99999, 1e6, show_hp=False), '19%')
+        self.assertEqual(format_health(29, 100, show_hp=False), '29%')
+        self.assertEqual(format_health(500000, 1e6, show_hp=False), '50%')
+
+    def test_shown_hp_never_above_shown_max(self):
+        self.assertEqual(format_health(900.4, 900), '901 / 901 (100%)')
+        self.assertEqual(format_health(0.4, 0.4), '1 / 1 (100%)')
+
     def test_visibility_and_combat(self):
         base = dict(in_level=True, started=True, hp=500.0)
         self.assertTrue(hud_visible(dict(base, state='pause')))
@@ -42,7 +52,9 @@ class HealthTests(unittest.TestCase):
         self.assertFalse(in_combat(dict(base, state='pause')))
         self.assertTrue(in_combat(dict(base, state='boss')))
         for hidden in [dict(base, state='defeat'), dict(base, state='win'), dict(base, in_level=False, state='play'),
-                       dict(base, state='play', hp=0.0), dict(base, state='play', hp=None), dict(base, state=99)]:
+                       dict(base, state='play', hp=0.0), dict(base, state='play', hp=None), dict(base, state=99),
+                   dict(base, state='play', started=False), dict(base, state='play', hp=True),
+                   dict(base, state='play', hp=float('inf'))]:
             self.assertFalse(hud_visible(hidden), hidden)
 
 
