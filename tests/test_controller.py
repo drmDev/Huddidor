@@ -94,10 +94,11 @@ class ControllerTests(unittest.TestCase):
         self.assertTrue(self.c.clear_warning)
 
     def test_disconnect_hides_and_resets(self):
-        self.c.update(s(900.0), 900.0)
+        before = self.c.update(s(900.0), 900.0)[0].run_id
         self.c.update(s(400.0), 900.0)
         self.assertEqual(self.c.disconnect(), HIDDEN)
-        self.c.update(s(900.0), 900.0)
+        after = self.c.update(s(900.0), 900.0)[0].run_id
+        self.assertGreater(after, before)            # a new run id is what resets the damage trail
         self.assertTrue(self.c.update(s(400.0), 900.0)[1])
 
     def test_alert_disabled(self):
