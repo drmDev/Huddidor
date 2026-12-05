@@ -12,10 +12,15 @@ The following modules were derived from upstream and trimmed for this project:
   huddidor/il2cpp.py     <- tools/il2cpp_code.py (lookup parts only)
   huddidor/memory.py     <- tools/memreader.py (read-only reads and field lookup)
   huddidor/cache.py      <- tools/memreader.py build_slot_cache, tools/update_data.py
+  huddidor/live.py       <- tools/live.py (run-state fields only)
+  huddidor/maxhp.py      <- FORMULAS.md (the MaxHP / HPPerMark formulas), plus the
+                            PlayerSettings pointer lookup from korribrr's player.py
+                            (settings_pointer), itself built on upstream code
 
 Status: permission from the upstream author is being sought. Until a license is granted
 by the upstream author, the derived code should be considered the upstream author's work
 and used only as the upstream repository allows. If the author objects, the derived
 files will be removed or rewritten.
 
-The health HUD itself is original to this project.
+The health HUD itself (layout, composition, overlay, trail, alert, controller and config)
+is original to this project.
