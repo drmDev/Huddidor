@@ -30,16 +30,19 @@ class Game:
         if pid is None:
             raise OSError('%s not running' % process)
         self.handle = winproc.open_readonly(pid)
-        module = winproc.module_base(pid, 'GameAssembly.dll')
-        if module is None:
-            winproc.close(self.handle)
-            raise OSError('GameAssembly.dll not loaded in %s' % process)
-        self.base, self.size = module
-        self.delta = self.base - slots_cache['image_base']
-        self.slots = [slot + self.delta for slot in slots_cache['slots']]
-        self.meta_fields = slots_cache['fields']
-        self.klasses = {}
-        self.field_cache = {}
+        try:
+            module = winproc.module_base(pid, 'GameAssembly.dll')
+            if module is None:
+                raise OSError('GameAssembly.dll not loaded in %s' % process)
+            self.base, self.size = module
+            self.delta = self.base - slots_cache['image_base']
+            self.slots = [slot + self.delta for slot in slots_cache['slots']]
+            self.meta_fields = slots_cache['fields']
+            self.klasses = {}
+            self.field_cache = {}
+        except BaseException:
+            self.close()                  # never leak the process handle on a failed attach
+            raise
 
     def close(self):
         if getattr(self, 'handle', None):

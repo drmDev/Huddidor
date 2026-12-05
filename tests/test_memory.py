@@ -1,7 +1,9 @@
 """Unit tests for the memory read primitives, with read_bytes stubbed out."""
 import struct
 import unittest
+from unittest import mock
 
+from huddidor import memory
 from huddidor.memory import Game
 
 
@@ -21,6 +23,36 @@ class AliveTests(unittest.TestCase):
         self.assertTrue(game.alive())
         game.close()
         self.assertFalse(game.alive())
+
+
+class InitCleanupTests(unittest.TestCase):
+    def _patched(self, module=(0x180000000, 0x1000)):
+        closed = []
+        patches = [mock.patch.object(memory.winproc, 'find_pid', return_value=1234),
+                   mock.patch.object(memory.winproc, 'open_readonly', return_value=0xABC),
+                   mock.patch.object(memory.winproc, 'module_base', return_value=module),
+                   mock.patch.object(memory.winproc, 'close', side_effect=closed.append)]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        return closed
+
+    def test_bad_cache_closes_handle(self):
+        closed = self._patched()
+        with self.assertRaises(KeyError):
+            Game({'image_base': 0x180000000, 'fields': {}})        # 'slots' missing
+        self.assertEqual(closed, [0xABC])
+
+    def test_missing_module_closes_handle(self):
+        closed = self._patched(module=None)
+        with self.assertRaises(OSError):
+            Game({'image_base': 0, 'slots': [], 'fields': {}})
+        self.assertEqual(closed, [0xABC])
+
+    def test_success_keeps_handle_open(self):
+        closed = self._patched()
+        game = Game({'image_base': 0x180000000, 'slots': [0x180000010], 'fields': {}})
+        self.assertEqual((game.handle, game.slots, closed), (0xABC, [0x180000010], []))
 
 
 class ReadPrimitiveTests(unittest.TestCase):
