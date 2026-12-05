@@ -88,6 +88,19 @@ class ComposeHudTests(unittest.TestCase):
         self.assertNotEqual(plain.tobytes(), marked.tobytes())
         self.assertNotEqual(plain.tobytes(), texted.tobytes())
 
+    def test_markers_stay_visible_with_text(self):
+        text = '900 / 900 (100%)'
+        for width in (384, 768):
+            sized = self.layers.sized(width, round(width * FRAME_ASPECT))
+            on = compose_hud(sized, 1.0, 1.0, text, NORMAL, True)
+            off = compose_hud(sized, 1.0, 1.0, text, NORMAL, False)
+            x0, y0, x1, y1 = sized.inner
+            iw = x1 - x0
+            for at in (0.5, 0.2):
+                x = x0 + round(iw * at)
+                for y in (y0 + 2, y1 - 3):
+                    self.assertNotEqual(on.getpixel((x, y)), off.getpixel((x, y)), (width, at, y))
+
     def test_compose_does_not_mutate_cached_layers(self):
         before = self.sized.frame.tobytes()
         compose_hud(self.sized, 0.3, 0.6, '270 / 900 (30%)', DANGER, True)

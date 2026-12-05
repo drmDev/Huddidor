@@ -34,7 +34,9 @@ MARKERS = (0.5, 0.2)
 MARKER_WIDTH = 2
 MARKER_COLOR = (20, 8, 4, 200)
 MARKER_HIGHLIGHT = (232, 220, 200, 140)
-MARKER_INSET = 0.15
+MARKER_STUB = 0.15               # notch tick length at the inner top and bottom edges, as a
+                                 # fraction of the inner height: clear of the centred text
+MARKER_RIM = 2                   # px (at BASE_WIDTH) each tick reaches into the trough rim
 
 TEXT_SIZE = 0.62
 TEXT_FILL = (245, 236, 220, 255)
@@ -165,7 +167,8 @@ class HudLayers:
         scale = frame_w / BASE_WIDTH
         dark = max(1, round(MARKER_WIDTH * scale))
         light = max(1, round(scale))
-        height = max(1, inner_h - 2 * round(MARKER_INSET * inner_h))
+        rim = max(1, round(MARKER_RIM * scale))
+        height = max(1, round(MARKER_STUB * inner_h)) + rim
         marker = Image.new('RGBA', (dark + light, height), MARKER_COLOR)
         marker.paste(Image.new('RGBA', (light, height), MARKER_HIGHLIGHT), (dark, 0))
         return marker
@@ -195,10 +198,13 @@ def compose_hud(sized, fraction, trail, text, state, markers):
     image.alpha_composite(sized.frame_fg)
 
     if markers:
-        mw = sized.marker.width
-        top = y0 + round(MARKER_INSET * ih)
+        # Two notch ticks per threshold, on the top and bottom edges, so the text never hides them.
+        mw, mh = sized.marker.size
+        rim = mh - max(1, round(MARKER_STUB * ih))
         for at in MARKERS:
-            image.alpha_composite(sized.marker, (x0 + round(iw * at) - mw // 2, top))
+            x = x0 + round(iw * at) - mw // 2
+            image.alpha_composite(sized.marker, (x, y0 - rim))
+            image.alpha_composite(sized.marker, (x, y1 - mh + rim))
 
     if text:
         draw = ImageDraw.Draw(image)
