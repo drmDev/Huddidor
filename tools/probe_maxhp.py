@@ -25,9 +25,10 @@ def main():
         base = [game.read_f32(settings + game.off('PlayerSettings', n)) if settings and game.off('PlayerSettings', n) is not None else None
                 for n in ('baseHP', 'baseHPPerMark')]
         value = reader.read(state)
-        print('hp=%s stage=%s marks=%s teeth=%s T15=%s T39=%s T60=%s baseHP=%s baseHPPerMark=%s max_hp=%s err=%s' % (
-            state.get('hp'), state.get('stage'), state.get('marks'), state.get('teeth'),
-            t[0], t[1], t[2], base[0], base[1], value, reader.error))
+        print('hp=%s stage=%s marks=%s teeth=%s T15=%s T39=%s T60=%s baseHP=%s baseHPPerMark=%s giant=%s '
+              'max_hp=%s err=%s' % (
+                  state.get('hp'), state.get('stage'), state.get('marks'), state.get('teeth'),
+                  t[0], t[1], t[2], base[0], base[1], reader.giant_bonus, value, reader.error))
         time.sleep(1)
 
 

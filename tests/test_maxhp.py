@@ -8,14 +8,24 @@ from huddidor import maxhp
 from huddidor.maxhp import MaxHPReader, compute_max_hp, settings_pointer
 
 SETTINGS, LIST, ITEMS, STATIC_ADDR = 0x1000, 0x2000, 0x3000, 0x4000
+MERC_STATIC, MERC_LIST = 0x5000, 0x6000
+EFFECT_OFF, POWER_OFF = 0x68, 0x6c
+GIANT, HOLY = 2, 1
 
 
 class FakeGame:
     delta = 0
 
-    def __init__(self, base_hp=600, per_mark=10, bonuses=None, size=64, settings_fields=True, static=True):
+    def __init__(self, base_hp=600, per_mark=10, bonuses=None, size=64, settings_fields=True, static=True,
+                 mercenaries=None, merc_class='FX_MercenaryEffect', merc_fields=True):
+        """mercenaries: list of (effect, power) for Player.mercenaryEffects, or None for no list."""
         self.mem = {}
+        self.i32_extra = {}
         self.f32 = {SETTINGS + 0x20: base_hp, SETTINGS + 0x24: per_mark}
+        self.merc_class = merc_class
+        self.merc_fields = merc_fields
+        self.list_reads = 0
+        self.set_mercenaries(mercenaries)
         self.settings_fields = settings_fields
         self.static_ok = static
         self.size = size
@@ -26,27 +36,50 @@ class FakeGame:
             self.f32[ITEMS + 0x20 + 4 * index] = value
         self.u64_reads = 0
 
+    def set_mercenaries(self, mercenaries):
+        self.mercenaries = mercenaries
+        self.objects = [0x7000 + 0x100 * index for index in range(len(mercenaries or ()))]
+        for obj, (effect, power) in zip(self.objects, mercenaries or ()):
+            self.i32_extra[obj + EFFECT_OFF] = effect
+            self.f32[obj + POWER_OFF] = power
+        self.mem[MERC_STATIC] = MERC_LIST if mercenaries is not None else 0
+
+    i32_extra = None
+
     def off(self, cls, name):
-        if not self.settings_fields:
+        if cls == self.merc_class:
+            return {'effect': EFFECT_OFF, 'power': POWER_OFF}.get(name) if self.merc_fields else None
+        if cls != 'PlayerSettings' or not self.settings_fields:
             return None
         return {'baseHP': 0x20, 'baseHPPerMark': 0x24}.get(name)
 
     def static(self, cls, field):
+        if field == 'mercenaryEffects':
+            return MERC_STATIC
         return STATIC_ADDR if self.static_ok else 0
+
+    def read_list_ptrs(self, address):
+        self.list_reads += 1
+        return list(self.objects) if address == MERC_LIST else []
+
+    def learn(self, obj):
+        return self.merc_class if obj in self.objects else None
 
     def read_u64(self, address):
         self.u64_reads += 1
         return self.mem.get(address, 0)
 
     def read_i32(self, address):
-        return self.i32.get(address, 0)
+        if address == MERC_LIST + 0x18:
+            return len(self.objects)
+        return self.i32.get(address, self.i32_extra.get(address, 0))
 
     def read_f32(self, address):
         return self.f32.get(address, 0.0)
 
 
-def reader_with(pointer=SETTINGS, **kwargs):
-    return MaxHPReader(FakeGame(**kwargs), code_index={}, pointer_finder=lambda *a: pointer)
+def reader_with(pointer=SETTINGS, clock=None, **kwargs):
+    return MaxHPReader(FakeGame(**kwargs), code_index={}, pointer_finder=lambda *a: pointer, clock=clock)
 
 
 STATE = dict(stage=2, marks=5, teeth=3)
@@ -66,7 +99,18 @@ class FormulaTests(unittest.TestCase):
         self.assertAlmostEqual(compute_max_hp(600, 10, 0, 0, 0, 0, 0, 50), 900)
 
     def test_multiplier_floor(self):
-        self.assertAlmostEqual(compute_max_hp(600, 10, 0, 0, 0, 0, 0, -200), 600 * 1e-5)
+        # Player.MaxHP: a multiplier <= 0 becomes 1e-5, and the result is clamped to at least 1.
+        self.assertAlmostEqual(compute_max_hp(600, 10, 0, 0, 0, 0, 0, -200), 1.0)
+        self.assertAlmostEqual(compute_max_hp(600000, 10, 0, 0, 0, 0, 0, -200), 600000 * 1e-5)
+
+    def test_hp_per_mark_is_floored(self):
+        # HPPerMark() = FloorToInt(max(1, baseHPPerMark + T(hpPerMark))) (roundsd mode 9 = floor).
+        self.assertEqual(compute_max_hp(600, 10, 0, 4, 0, 0, 2.9, 0), 600 + 12 * 4)
+        self.assertEqual(compute_max_hp(600, 10, 0, 4, 0, 0, 2.5, 0), 600 + 12 * 4)
+        self.assertEqual(compute_max_hp(600, 10, 0, 4, 0, 0, -9.5, 0), 600 + 1 * 4)
+
+    def test_flat_bonus_added_after_multiplier(self):
+        self.assertAlmostEqual(compute_max_hp(600, 10, 0, 0, 0, 0, 0, 50, flat_bonus=100), 600 * 1.5 + 100)
 
 
 class ReaderTests(unittest.TestCase):
@@ -126,6 +170,59 @@ class ReaderTests(unittest.TestCase):
         now[0] += 1.5
         reader.read(STATE)
         self.assertEqual(len(calls), 2)
+
+
+class MercenaryTests(unittest.TestCase):
+    def test_giant_power_added_flat_after_multiplier(self):
+        value = reader_with(bonuses={39: 50}, mercenaries=[(GIANT, 150.0)]).read(STATE)
+        self.assertAlmostEqual(value, (600 + 50 + 30) * 1.5 + 150)
+
+    def test_several_giants_add_up_and_others_are_ignored(self):
+        value = reader_with(mercenaries=[(GIANT, 100.0), (HOLY, 999.0), (GIANT, 50.0)]).read(STATE)
+        self.assertAlmostEqual(value, 600 + 50 + 30 + 150)
+
+    def test_missing_list_contributes_zero(self):
+        reader = reader_with(mercenaries=None)
+        self.assertEqual(reader.read(STATE), 680)
+        self.assertIsNone(reader.error)
+
+    def test_missing_element_fields_contribute_zero(self):
+        self.assertEqual(reader_with(mercenaries=[(GIANT, 100.0)], merc_fields=False).read(STATE), 680)
+
+    def test_unlearnable_element_contributes_zero(self):
+        reader = reader_with(mercenaries=[(GIANT, 100.0)])
+        reader.game.learn = lambda obj: None
+        self.assertEqual(reader.read(STATE), 680)
+
+    def test_list_read_failure_contributes_zero(self):
+        reader = reader_with(mercenaries=[(GIANT, 100.0)])
+
+        def boom(address):
+            raise OSError('read failed')
+        reader.game.read_list_ptrs = boom
+        self.assertEqual(reader.read(STATE), 680)
+
+    def test_non_finite_power_ignored(self):
+        self.assertEqual(reader_with(mercenaries=[(GIANT, float('nan'))]).read(STATE), 680)
+
+    def test_list_cached_for_a_second_but_size_change_refreshes(self):
+        now = [10.0]
+        reader = reader_with(clock=lambda: now[0], mercenaries=[(GIANT, 100.0)])
+        game = reader.game
+        self.assertEqual(reader.read(STATE), 780)
+        reader.read(STATE)
+        now[0] += 0.5
+        reader.read(STATE)
+        self.assertEqual(game.list_reads, 1)
+        game.set_mercenaries([(GIANT, 100.0), (GIANT, 40.0)])       # size changed: refresh now
+        self.assertEqual(reader.read(STATE), 820)
+        self.assertEqual(game.list_reads, 2)
+        game.f32[game.objects[1] + POWER_OFF] = 60.0                 # same size: picked up after 1 s
+        now[0] += 0.5
+        self.assertEqual(reader.read(STATE), 820)
+        now[0] += 0.6
+        self.assertEqual(reader.read(STATE), 840)
+        self.assertEqual(game.list_reads, 3)
 
 
 class SettingsPointerTests(unittest.TestCase):

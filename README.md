@@ -87,6 +87,15 @@ enabled = false
   game; the console prints the fallback reason when it cannot be read.
 * **Settings ignored.** Warnings about `huddidor.ini` are printed at startup, one per line.
 
+## Known limitations
+
+* **Max HP is recomputed, not read.** The game keeps no max HP field, so Huddidor recomputes it
+  from the game's own `Player.MaxHP()` formula (base HP, stage, marks, teeth, rune/trinket bonuses
+  and giant mercenaries). An unusual effect the formula does not cover can make it differ from the
+  game. `.venv\Scripts\python.exe tools\probe_maxhp.py` prints the computed value and its inputs
+  once a second, so you can compare it with the game.
+* The tutorial uses its own base HP, which Huddidor does not model.
+
 ## Tests
 
 ```
