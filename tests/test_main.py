@@ -262,6 +262,39 @@ class LivenessTests(unittest.TestCase):
         self.assertIsNone(ctx.live)
 
 
+class AttachThrottleTests(unittest.TestCase):
+    def test_attach_at_most_once_per_second_while_game_absent(self):
+        attempts = []
+        ctx = make_ctx(FakeLive([OSError('not running')]))
+        absent = ctx.live_factory
+        ctx.live_factory = lambda slots: attempts.append(1) or absent(slots)
+        for i in range(60):                     # 3.0 s of polls at 50 ms
+            main_module.poll_once(ctx, i * 0.05)
+        self.assertEqual(len(attempts), 3)      # t = 0, 1, 2
+
+    def test_attaches_within_a_second_once_the_game_appears(self):
+        ctx = make_ctx(FakeLive([OSError('not running')]))
+        main_module.poll_once(ctx, 0.0)
+        main_module.poll_once(ctx, 0.05)
+        game = FakeLive([900.0])
+        ctx.live_factory = lambda slots: game  # the game starts at t = 0.1
+        t = 0.1
+        while not ctx.connected and t < 5:
+            main_module.poll_once(ctx, t)
+            t += 0.05
+        self.assertTrue(ctx.connected)
+        self.assertLessEqual(t - 0.05 - 0.1, 1.0 + 1e-9)
+
+    def test_lost_connection_retries_immediately(self):
+        first = FakeLive([900.0, OSError('gone')])
+        ctx = make_ctx(first)
+        main_module.poll_once(ctx, 0.0)
+        main_module.poll_once(ctx, 0.05)       # drop
+        ctx.live_factory = lambda slots: FakeLive([900.0])
+        main_module.poll_once(ctx, 0.1)
+        self.assertTrue(ctx.connected)
+
+
 class HudDisabledTests(unittest.TestCase):
     def test_disabled_exits_zero_without_starting(self):
         path = os.path.join(os.environ.get('TEMP', '.'), 'huddidor_disabled_test.ini')

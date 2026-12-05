@@ -30,6 +30,7 @@ from huddidor.maxhp import MaxHPReader  # noqa: E402
 POLL = 0.05
 CACHE_RETRY = 5.0
 ALIVE_CHECK = 1.0         # seconds between process-liveness probes
+ATTACH_RETRY = 1.0        # seconds between attach attempts while the game is absent
 CLEAR_DEBOUNCE = 0.5      # seconds the controller must keep asking before the warning is cleared
 TRANSIENT_REASONS = ('run state not available',)
 
@@ -74,6 +75,7 @@ class Context:
     fallback_reported: bool = False
     lost_reported: bool = False
     next_alive_check: float = 0.0
+    next_attach: float = 0.0
 
 
 def _start_index_build(ctx):
@@ -146,6 +148,8 @@ def _check_alive(ctx, state, now):
 
 def poll_once(ctx, now):
     """One poll: read the game, update the HUD, fire/clear the warning."""
+    if ctx.live is None and now < ctx.next_attach:
+        return                                # game absent: a process snapshot at most once a second
     try:
         if ctx.live is None:
             ctx.live = ctx.live_factory(ctx.slots)
@@ -158,6 +162,8 @@ def poll_once(ctx, now):
             ctx.maxhp_reader = ctx.reader_factory(ctx.live.game)
             _start_index_build(ctx)
     except Exception as error:               # game closed / not started yet
+        if not ctx.connected:
+            ctx.next_attach = now + ATTACH_RETRY  # a lost connection retries once right away
         _drop_connection(ctx, error)
         return
     max_hp = _read_max_hp(ctx, state)
