@@ -41,9 +41,11 @@ def sub_rect(w, h, bounds):
 def warning_position(frame, warn_w, warn_h, client, margin_y):
     """Top-left of the warning image: centred on the frame, text bottom just above the frame.
 
-    margin_y is the transparent space below the text in the warning image.
+    margin_y is the glow margin above and below the text in the warning image. Only the TEXT top
+    is kept inside the client; the glow above it may extend past the client edge (a layered
+    window can), so the text is never pushed down onto the frame.
     """
     fx, fy, fw, fh = frame
     x = fx + fw // 2 - warn_w // 2
     y = fy - round(WARNING_GAP * fh) - (warn_h - margin_y)
-    return x, max(y, client[1])
+    return x, max(y, client[1] - margin_y)

@@ -185,6 +185,33 @@ def write_previews(directory):
             image.save(os.path.join(directory, 'hud_%d_%03d.png' % (width, round(fraction * 100))))
             sheet.alpha_composite(image, (pad, pad + i * (height + pad)))
         sheet.convert('RGB').save(os.path.join(directory, 'sheet_%d.png' % width))
+    write_warning_previews(directory)
+
+
+def write_warning_previews(directory, clients=((1280, 720), (1920, 1080), (3440, 1440))):
+    """Top strip of a game client at default settings: HUD frame plus MOVE! at their real positions."""
+    from huddidor import compose, layout
+    from huddidor.health import format_health
+    os.makedirs(directory, exist_ok=True)
+    layers = compose.HudLayers()
+    for cw, ch in clients:
+        client = (0, 0, cw, ch)
+        fx, fy, fw, fh = layout.frame_rect(client, 1.0, 0.5, 0.12)
+        hud = compose_hud_at(layers, fw, fh, format_health(270, 900))
+        w, h, margin_y, warning = compose.render_warning(ch, compose.FONT_PATH, compose.GLOW_PATH)
+        wx, wy = layout.warning_position((fx, fy, fw, fh), w, h, client, margin_y)
+        strip = Image.new('RGBA', (cw, fy + fh + fh // 2), (46, 50, 58, 255))
+        strip.alpha_composite(hud, (fx, fy))
+        canvas = Image.new('RGBA', strip.size, (0, 0, 0, 0))
+        canvas.paste(warning, (wx, wy))      # may start above the client top: the glow is cut off
+        strip.alpha_composite(canvas)
+        strip.convert('RGB').save(os.path.join(directory, 'warning_%dx%d.png' % (cw, ch)))
+
+
+def compose_hud_at(layers, width, height, text):
+    from huddidor.compose import compose_hud
+    from huddidor.health import health_state
+    return compose_hud(layers.sized(width, height), 0.3, 0.45, text, health_state(0.3), True)
 
 
 def main():
