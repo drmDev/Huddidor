@@ -29,6 +29,7 @@ from huddidor.maxhp import MaxHPReader  # noqa: E402
 
 POLL = 0.05
 CACHE_RETRY = 5.0
+ALIVE_CHECK = 1.0         # seconds between process-liveness probes
 CLEAR_DEBOUNCE = 0.5      # seconds the controller must keep asking before the warning is cleared
 TRANSIENT_REASONS = ('run state not available',)
 
@@ -72,6 +73,7 @@ class Context:
     clear_sent: bool = True
     fallback_reported: bool = False
     lost_reported: bool = False
+    next_alive_check: float = 0.0
 
 
 def _start_index_build(ctx):
@@ -128,12 +130,27 @@ def _read_max_hp(ctx, state):
     return value
 
 
+def _blank(state):
+    return (not state.get('in_level') and state.get('hp') is None and state.get('stage') is None
+            and state.get('teeth') is None)
+
+
+def _check_alive(ctx, state, now):
+    """Memory reads never raise when the game exits, so probe the process explicitly."""
+    if not _blank(state) and now < ctx.next_alive_check:
+        return
+    ctx.next_alive_check = now + ALIVE_CHECK
+    if not ctx.live.game.alive():
+        raise OSError('KORRIDOR.exe exited')
+
+
 def poll_once(ctx, now):
     """One poll: read the game, update the HUD, fire/clear the warning."""
     try:
         if ctx.live is None:
             ctx.live = ctx.live_factory(ctx.slots)
         state = ctx.live.read()
+        _check_alive(ctx, state, now)
         if not ctx.connected:
             ctx.out('connected to KORRIDOR')
             ctx.connected = True

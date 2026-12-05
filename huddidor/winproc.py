@@ -45,6 +45,9 @@ _k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
 _k32.OpenProcess.restype = ctypes.c_void_p
 _k32.CloseHandle.argtypes = [ctypes.c_void_p]
 _k32.CloseHandle.restype = wt.BOOL
+_k32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(wt.DWORD)]
+_k32.GetExitCodeProcess.restype = wt.BOOL
+STILL_ACTIVE = 259
 
 
 def _snapshot(flags, pid=0):
@@ -101,3 +104,13 @@ def module_base(pid, module):
 def close(handle):
     if handle:
         _k32.CloseHandle(handle)
+
+
+def is_alive(handle):
+    """True while the process behind a handle (from open_readonly) is still running."""
+    if not handle:
+        return False
+    code = wt.DWORD()
+    if not _k32.GetExitCodeProcess(handle, ctypes.byref(code)):
+        return False
+    return code.value == STILL_ACTIVE

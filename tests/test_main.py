@@ -18,6 +18,12 @@ _spec.loader.exec_module(main_module)
 class FakeGame:
     def __init__(self):
         self.closed = False
+        self.is_alive = True
+        self.alive_calls = 0
+
+    def alive(self):
+        self.alive_calls += 1
+        return self.is_alive
 
     def close(self):
         self.closed = True
@@ -32,6 +38,10 @@ class FakeLive:
         item = self.script.pop(0) if len(self.script) > 1 else self.script[0]
         if isinstance(item, Exception):
             raise item
+        if item == 'DEAD':               # process gone: reads do not raise, they return blanks
+            self.game.is_alive = False
+            return dict(in_level=False, started=False, state=None, hp=None, stage=None,
+                        marks=None, teeth=None, boss=False)
         return dict(in_level=True, started=True, state='play', hp=item, stage=1, marks=0,
                     teeth=0, boss=False)
 
@@ -155,28 +165,34 @@ class PollOnceTests(unittest.TestCase):
         self.assertEqual(ctx.maxhp_reader.reads, ['INDEX'])
 
     def test_stale_index_from_previous_attach_ignored(self):
-        pending = []
+        pending, values = [], []
         first = FakeLive([900.0, OSError('gone')])
         lives = [first]
         ctx = make_ctx(first, index_ready=False)
+        ctx.index_builder = lambda: values.pop()
         ctx.spawn = pending.append
         ctx.live_factory = lambda slots: lives[0]
         self.run_polls(ctx, 2)
         lives[0] = FakeLive([900.0])
         main_module.poll_once(ctx, .2)
-        for job in pending:
-            job()                       # old build finishes late
-        main_module.poll_once(ctx, .3)
         self.assertEqual(len(pending), 2)
-        # both builds resolve but only the box for the current attach is consulted
-        self.assertEqual(ctx.maxhp_reader.reads, ['INDEX'])
+        values.append('FRESH')
+        pending[1]()                    # current attach finishes first
+        values.append('STALE')
+        pending[0]()                    # the old attach's build finishes late
+        main_module.poll_once(ctx, .3)
+        self.assertEqual(ctx.maxhp_reader.reads, ['FRESH'])
 
-    def test_clear_alert_debounced(self):
-        ctx = make_ctx(FakeLive([900.0, 400.0, None, 300.0, 300.0]))
-        # hp None -> hidden for one frame (transient), then visible again
-        for i, t in enumerate((0, .05, .1, .15, .2)):
+    def test_clear_alert_debounce_resets(self):
+        # hidden at 0.1 (None hp), visible at 0.15, hidden again at 0.2: 0.2 + 0.5 is the deadline
+        ctx = make_ctx(FakeLive([900.0, 400.0, None, 300.0, None]))
+        for t in (0, .05, .1, .15, .2):
             main_module.poll_once(ctx, t)
+        ctx.live.script = [None]
+        main_module.poll_once(ctx, .61)         # 0.51 after the FIRST hidden frame, 0.41 after the second
         self.assertEqual(ctx.overlay.cleared, 0)
+        main_module.poll_once(ctx, .71)
+        self.assertEqual(ctx.overlay.cleared, 1)
 
     def test_clear_alert_after_half_second_hidden(self):
         ctx = make_ctx(FakeLive([900.0, 400.0, None]))
@@ -200,6 +216,50 @@ class PollOnceTests(unittest.TestCase):
         ctx.reader_factory = reader
         self.run_polls(ctx, 4)
         self.assertEqual(sum('max HP' in l for l in ctx.lines), 1)
+
+
+class LivenessTests(unittest.TestCase):
+    def test_dead_process_without_exception_drops_connection(self):
+        live = FakeLive([900.0, 'DEAD'])
+        ctx = make_ctx(live)
+        main_module.poll_once(ctx, 0)
+        old_reader = ctx.maxhp_reader
+        main_module.poll_once(ctx, .05)
+        self.assertEqual(ctx.overlay.published[-1], HIDDEN)
+        self.assertTrue(ctx.overlay.cleared)
+        self.assertEqual(sum(l.startswith('lost connection') for l in ctx.lines), 1)
+        self.assertTrue(live.game.closed)
+        self.assertIsNone(ctx.live)
+        replacement = FakeLive([900.0])
+        ctx.live_factory = lambda slots: replacement
+        main_module.poll_once(ctx, .1)
+        self.assertIs(ctx.live, replacement)
+        self.assertIsNot(ctx.maxhp_reader, old_reader)
+        self.assertIs(ctx.maxhp_reader.game, replacement.game)
+
+    def test_alive_game_not_dropped(self):
+        live = FakeLive([900.0])
+        ctx = make_ctx(live)
+        for i in range(60):
+            main_module.poll_once(ctx, i * 0.05)
+        self.assertIsNotNone(ctx.live)
+        self.assertEqual([l for l in ctx.lines if l.startswith('lost')], [])
+
+    def test_liveness_probe_is_rate_limited(self):
+        live = FakeLive([900.0])
+        ctx = make_ctx(live)
+        for i in range(40):                     # 2.0 s of polls at 50 ms
+            main_module.poll_once(ctx, i * 0.05)
+        self.assertTrue(1 <= live.game.alive_calls <= 3, live.game.alive_calls)
+
+    def test_blank_state_probes_immediately(self):
+        live = FakeLive([900.0, 'DEAD'])
+        ctx = make_ctx(live)
+        main_module.poll_once(ctx, 0)
+        calls = live.game.alive_calls
+        main_module.poll_once(ctx, .05)         # well inside the 1 s window, but state is blank
+        self.assertGreater(live.game.alive_calls, calls)
+        self.assertIsNone(ctx.live)
 
 
 class HudDisabledTests(unittest.TestCase):

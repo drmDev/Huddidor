@@ -12,6 +12,17 @@ def make_game(data):
     return game
 
 
+class AliveTests(unittest.TestCase):
+    def test_alive_follows_process_state_and_closed_handle(self):
+        import os
+        from huddidor import winproc
+        game = Game.__new__(Game)
+        game.handle = winproc.open_readonly(os.getpid())
+        self.assertTrue(game.alive())
+        game.close()
+        self.assertFalse(game.alive())
+
+
 class ReadPrimitiveTests(unittest.TestCase):
     def test_read_u64(self):
         game = make_game({(0x100, 8): struct.pack('<Q', 0xDEADBEEF)})

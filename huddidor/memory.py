@@ -46,6 +46,10 @@ class Game:
             winproc.close(self.handle)
             self.handle = None
 
+    def alive(self):
+        """True while the game process is still running (reads never raise when it dies)."""
+        return winproc.is_alive(getattr(self, 'handle', None))
+
     # ------------------------------------------------------------ primitives
     def read_bytes(self, address, length):
         if not address:
