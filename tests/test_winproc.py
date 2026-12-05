@@ -42,6 +42,13 @@ class WinprocTests(unittest.TestCase):
     def test_is_alive_false_for_no_handle(self):
         self.assertFalse(winproc.is_alive(None))
 
+    def test_pid_exe_name_of_own_process(self):
+        self.assertEqual(winproc.pid_exe_name(os.getpid()).lower(), os.path.basename(sys.executable).lower())
+
+    def test_pid_exe_name_unknown_pid(self):
+        self.assertIsNone(winproc.pid_exe_name(0))
+        self.assertIsNone(winproc.pid_exe_name(None))
+
     def test_module_base_of_own_process(self):
         base = winproc.module_base(os.getpid(), 'kernel32.dll')
         self.assertTrue(base and base[0] > 0 and base[1] > 0)

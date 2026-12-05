@@ -216,6 +216,70 @@ class OverlayRenderTests(unittest.TestCase):
         self.assertFalse(self.o._warning.failed)
 
 
+class GameWindowTests(unittest.TestCase):
+    """GameWindow with injected lookups: only a window owned by KORRIDOR.exe counts."""
+
+    def make(self, windows, owners, alive=None):
+        from huddidor.overlay import GameWindow
+        self.now = [100.0]
+        self.finds = 0
+        self.alive = alive if alive is not None else set(windows)
+
+        def find_all(title):
+            self.finds += 1
+            return [hwnd for hwnd in windows if hwnd in self.alive]
+        return GameWindow(find_all=find_all, owner_exe=lambda hwnd: owners.get(hwnd),
+                          is_window=lambda hwnd: hwnd in self.alive, clock=lambda: self.now[0])
+
+    def test_title_match_in_wrong_process_is_ignored(self):
+        self.assertIsNone(self.make([11], {11: 'explorer.exe'}).hwnd())
+
+    def test_window_of_game_process_is_used(self):
+        self.assertEqual(self.make([11], {11: 'KORRIDOR.exe'}).hwnd(), 11)
+
+    def test_skips_explorer_window_listed_first(self):
+        self.assertEqual(self.make([11, 22], {11: 'explorer.exe', 22: 'korridor.EXE'}).hwnd(), 22)
+
+    def test_cached_hwnd_revalidated(self):
+        window = self.make([22], {22: 'KORRIDOR.exe'})
+        self.assertEqual(window.hwnd(), 22)
+        self.now[0] += 0.5
+        self.assertEqual(window.hwnd(), 22)
+        self.assertEqual(self.finds, 1)                 # cached inside the recheck interval
+        self.alive.discard(22)
+        self.assertIsNone(window.hwnd())                # destroyed window: looked up again at once
+        self.assertEqual(self.finds, 2)
+
+    def test_periodic_recheck_drops_reused_hwnd(self):
+        owners = {22: 'KORRIDOR.exe'}
+        window = self.make([22], owners)
+        self.assertEqual(window.hwnd(), 22)
+        owners[22] = 'notepad.exe'
+        self.now[0] += 1.1
+        self.assertIsNone(window.hwnd())
+
+    def test_absent_game_rechecked_once_per_second(self):
+        windows, owners = [], {}
+        from huddidor.overlay import GameWindow
+        now, finds = [0.0], []
+        window = GameWindow(find_all=lambda title: finds.append(1) or list(windows),
+                            owner_exe=owners.get, is_window=lambda h: True, clock=lambda: now[0])
+        for _ in range(10):
+            window.hwnd()
+            now[0] += 0.05
+        self.assertEqual(len(finds), 1)
+        windows.append(33)
+        owners[33] = 'KORRIDOR.exe'
+        now[0] = 1.01
+        self.assertEqual(window.hwnd(), 33)
+
+    def test_rect_needs_validated_window(self):
+        from huddidor import overlay
+        window = self.make([11], {11: 'explorer.exe'})
+        self.assertIsNone(overlay.game_rect(window))
+        self.assertFalse(overlay.game_is_foreground(window))
+
+
 class SourceHygieneTests(unittest.TestCase):
     def test_overlay_modules_never_mention_memory_writes(self):
         import os

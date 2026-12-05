@@ -5,6 +5,7 @@ so nothing in this package can modify the game's memory.
 """
 import ctypes
 import ctypes.wintypes as wt
+import ntpath
 
 PROCESS_VM_READ = 0x10
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -47,6 +48,8 @@ _k32.CloseHandle.argtypes = [ctypes.c_void_p]
 _k32.CloseHandle.restype = wt.BOOL
 _k32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(wt.DWORD)]
 _k32.GetExitCodeProcess.restype = wt.BOOL
+_k32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+_k32.QueryFullProcessImageNameW.restype = wt.BOOL
 STILL_ACTIVE = 259
 
 
@@ -81,6 +84,26 @@ def open_readonly(pid):
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
     return handle
+
+
+def pid_exe_name(pid):
+    """File name of a process's executable (e.g. 'KORRIDOR.exe'), or None.
+
+    Uses a PROCESS_QUERY_LIMITED_INFORMATION handle only: it cannot even read memory.
+    """
+    if not pid:
+        return None
+    handle = _k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return None
+    try:
+        size = wt.DWORD(1024)
+        buffer = ctypes.create_unicode_buffer(size.value)
+        if not _k32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return None
+        return ntpath.basename(buffer.value) or None
+    finally:
+        _k32.CloseHandle(handle)
 
 
 def module_base(pid, module):

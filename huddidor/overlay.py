@@ -7,7 +7,8 @@ and clear_alert() only queue data under a lock. Pixels come from Pillow (compose
 screen through UpdateLayeredWindow, so the soft glows blend per pixel with the game.
 
 Derived from the korribrr mod's overlay.py (same author's project): game window lookup, DPI
-awareness and the thread structure. Nothing here touches game memory.
+awareness and the thread structure. The game window must be titled KORRIDOR and belong to
+KORRIDOR.exe (GameWindow). Nothing here touches game memory.
 
 Run the self-test (fake damage sequence over the screen for 8 seconds):
     python -m huddidor.overlay
@@ -19,7 +20,7 @@ import threading
 import time
 from typing import NamedTuple, Optional, Tuple
 
-from huddidor import compose, health, layout
+from huddidor import compose, health, layout, winproc
 from huddidor.alert import alert_alpha
 from huddidor.config import Config
 from huddidor.controller import HIDDEN, HudState
@@ -30,8 +31,12 @@ TICK_MS = 33
 MAX_EPSILON = 0.5        # a max HP change larger than this re-syncs the damage trail
 
 _user32 = ctypes.WinDLL('user32')
-_user32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
-_user32.FindWindowW.restype = wt.HWND
+_user32.FindWindowExW.argtypes = [wt.HWND, wt.HWND, wt.LPCWSTR, wt.LPCWSTR]
+_user32.FindWindowExW.restype = wt.HWND
+_user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+_user32.GetWindowThreadProcessId.restype = wt.DWORD
+_user32.IsWindow.argtypes = [wt.HWND]
+_user32.IsWindow.restype = wt.BOOL
 _user32.IsIconic.argtypes = [wt.HWND]
 _user32.IsIconic.restype = wt.BOOL
 _user32.GetClientRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
@@ -54,20 +59,88 @@ def _set_dpi_awareness():
             pass
 
 
-def game_rect(title='KORRIDOR'):
-    """Client area of the game window in screen pixels: (x, y, w, h) or None."""
-    hwnd = _user32.FindWindowW(None, title)
+def _windows_titled(title):
+    """Every top-level window whose title is exactly `title`, in z-order."""
+    result, hwnd = [], None
+    for _ in range(64):                      # bound the walk; a handful of matches at most
+        hwnd = _user32.FindWindowExW(None, hwnd, None, title)
+        if not hwnd:
+            break
+        result.append(hwnd)
+    return result
+
+
+def _window_exe(hwnd):
+    pid = wt.DWORD(0)
+    _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return winproc.pid_exe_name(pid.value)
+
+
+class GameWindow:
+    """The game's top-level window: titled KORRIDOR *and* owned by KORRIDOR.exe.
+
+    A title match alone could be an Explorer window open on a folder named KORRIDOR. The validated
+    hwnd is cached; it is checked with IsWindow on every call and fully looked up again at most
+    once per `recheck` seconds (also while the game is absent). Lookups are injectable for tests.
+    """
+
+    def __init__(self, title='KORRIDOR', exe='KORRIDOR.exe', find_all=None, owner_exe=None,
+                 is_window=None, clock=None, recheck=1.0):
+        self.title = title
+        self.exe = exe.lower()
+        self._find_all = find_all or _windows_titled
+        self._owner_exe = owner_exe or _window_exe
+        self._is_window = is_window or (lambda hwnd: bool(_user32.IsWindow(hwnd)))
+        self._clock = clock or time.monotonic
+        self._recheck = recheck
+        self._hwnd = None
+        self._next_check = None
+
+    def hwnd(self):
+        now = self._clock()
+        due = self._next_check is None or now >= self._next_check
+        if self._hwnd and not due:
+            if self._is_window(self._hwnd):
+                return self._hwnd
+        elif not due:
+            return None                          # game absent: wait for the next recheck
+        self._next_check = now + self._recheck
+        self._hwnd = next((hwnd for hwnd in self._find_all(self.title)
+                           if (self._owner_exe(hwnd) or '').lower() == self.exe), None)
+        return self._hwnd
+
+
+_GAME_WINDOW = None
+
+
+def _default_window():
+    global _GAME_WINDOW
+    if _GAME_WINDOW is None:
+        _GAME_WINDOW = GameWindow()
+    return _GAME_WINDOW
+
+
+def client_rect(hwnd):
+    """Client area of a window in screen pixels: (x, y, w, h), or None when minimised/gone."""
     if not hwnd or _user32.IsIconic(hwnd):
         return None
     r = wt.RECT()
-    _user32.GetClientRect(hwnd, ctypes.byref(r))
+    if not _user32.GetClientRect(hwnd, ctypes.byref(r)):
+        return None
     pt = wt.POINT(0, 0)
     _user32.ClientToScreen(hwnd, ctypes.byref(pt))
     return pt.x, pt.y, r.right - r.left, r.bottom - r.top
 
 
-def game_is_foreground(title='KORRIDOR'):
-    return _user32.GetForegroundWindow() == _user32.FindWindowW(None, title)
+def game_rect(window=None):
+    """Client area of the validated game window in screen pixels: (x, y, w, h) or None."""
+    hwnd = (window or _default_window()).hwnd()
+    return client_rect(hwnd) if hwnd else None
+
+
+def game_is_foreground(window=None):
+    hwnd = (window or _default_window()).hwnd()
+    return bool(hwnd) and _user32.GetForegroundWindow() == hwnd
 
 
 def screen_rect():
@@ -151,6 +224,7 @@ class Overlay:
         self._stop = threading.Event()
         self._thread = None
         self._model = OverlayModel(config, require_focus)
+        self._game_window = GameWindow()
         self._layers = None
         self._hud = None
         self._warning = None
@@ -235,8 +309,9 @@ class Overlay:
         with self._lock:
             state = self._latest
             commands, self._commands = self._commands, []
-        rect = game_rect()
-        focused = rect is not None and game_is_foreground()
+        hwnd = self._game_window.hwnd()
+        rect = client_rect(hwnd) if hwnd else None
+        focused = rect is not None and _user32.GetForegroundWindow() == hwnd
         if rect is None and not self._require_game:
             rect = screen_rect()
         frame = self._model.tick(state, rect, focused, time.monotonic(), commands)
