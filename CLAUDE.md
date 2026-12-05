@@ -26,17 +26,30 @@ fakes, never a real game process.
 
 | Path | Role |
 |---|---|
+| `huddidor.py` | Entry point: `main()`, `Context`, `poll_once()` (testable with fakes), reconnect and warning-clear debounce. Same name as the `huddidor/` package, so tests load it by path. |
+| `huddidor.bat` / `huddidor.ini` | Launcher (checks deps, runs `huddidor.py`) / user settings. |
 | `huddidor/winproc.py` | Toolhelp process/module lookup (`find_pid`, `module_base`) and `open_readonly` (VM_READ + QUERY_LIMITED only). |
 | `huddidor/memory.py` | `Game`: ReadProcessMemory reader + IL2CPP class/field lookup (`klass`, `fields`, `static`, `off`, `ptr`, `num`, `learn`). Has `handle` and `close()`. |
 | `huddidor/il2cpp.py` | Parses `global-metadata.dat` + `GameAssembly.dll`; `build_index()` maps `Class -> method -> native VA`. |
 | `huddidor/cache.py` | Builds/loads `cache/klass_slots.json`; rebuilt when `GameAssembly.dll` size changes. `ensure()`. |
 | `huddidor/gamepath.py` | Finds the KORRIDOR install (running exe, Steam libraries, default paths). |
-| `tests/` | `unittest` suite, one `test_<module>.py` per module. |
+| `huddidor/live.py` | `Live`: reads run state (in_level, started, state, hp, stage, marks, teeth, boss). |
+| `huddidor/maxhp.py` | `MaxHPReader`: computes max HP from PlayerSettings + bonuses. Caches the settings pointer, so build a new one on every attach. |
+| `huddidor/health.py` | Pure helpers: fraction, display max, state, text, visibility, combat. |
+| `huddidor/controller.py` | `HudController`: state -> `HudState` + fire flag; `clear_warning`, `disconnect()`. |
+| `huddidor/alert.py` | `LowHealthAlert` (threshold/rearm), settings validation, `play_sound`. |
+| `huddidor/config.py` | `load_config(path) -> (Config, warnings)` for `huddidor.ini`. |
+| `huddidor/trail.py` / `layout.py` | Damage trail model / HUD geometry. |
+| `huddidor/compose.py` | Pillow composition of HUD and warning images from `assets/`. |
+| `huddidor/layered.py` | Click-through layered window wrapper. |
+| `huddidor/overlay.py` | `Overlay` thread: follows the game window, draws HUD and warning. |
+| `tools/` | `prepare_assets.py` (asset prep), `probe_maxhp.py` (compare max HP with the game). |
+| `tests/` | `unittest` suite, one `test_<module>.py` per module (`test_main.py` covers `huddidor.py`). |
 | `cache/` | Generated, git-ignored. |
 
 ## Conventions and gotchas
 
-- Read-only: never add a write path. `tests/test_winproc.py` greps `huddidor/*.py` for banned
+- Read-only: never add a write path. `tests/test_winproc.py` and `tests/test_main.py` grep `huddidor/*.py` and `huddidor.py` for banned
   write APIs (comments and docstrings included), so word docs around it accordingly.
 - Windows only (ctypes `windll`, Win32 windows). Don't introduce POSIX assumptions.
 - Keep discovery data-driven: offsets via `Game.off(cls, field)`; only shared IL2CPP layout
