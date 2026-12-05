@@ -48,6 +48,31 @@ class DamageTrailTests(unittest.TestCase):
         self.assertAlmostEqual(self.t.update(0.7, 5.0), frozen)
         self.assertEqual(self.t.update(0.7, 5.0 + 0.3), 0.7)
 
+    def _draining(self):
+        self.t.update(1.0, 0.0)
+        self.t.update(0.7, 1.0)
+        return self.t.update(0.7, 1.55, running=False)  # 0.85
+
+    def test_heal_during_pause_keeps_trail_at_or_above_fill(self):
+        self._draining()
+        self.assertGreaterEqual(self.t.update(0.95, 2.0, running=False), 0.95)
+        self.assertGreaterEqual(self.t.update(1.0, 3.0, running=False), 1.0)
+        self.assertEqual(self.t.update(1.0, 4.0), 1.0)
+
+    def test_max_changed_only_during_pause_syncs_on_resume(self):
+        self._draining()
+        self.assertEqual(self.t.update(0.5, 2.0, running=False, max_changed=True), 0.5)
+        self.assertEqual(self.t.update(0.5, 3.0, running=False), 0.5)
+        self.assertEqual(self.t.update(0.5, 4.0), 0.5)
+        self.assertEqual(self.t.update(0.5, 4.1), 0.5)
+
+    def test_damage_during_pause_resumes_from_frozen_with_new_hold(self):
+        frozen = self._draining()
+        self.assertAlmostEqual(self.t.update(0.5, 2.0, running=False), frozen)
+        self.assertAlmostEqual(self.t.update(0.5, 6.0), frozen)
+        self.assertAlmostEqual(self.t.update(0.5, 6.2), frozen)
+        self.assertEqual(self.t.update(0.5, 6.0 + 0.25 + 0.6), 0.5)
+
     def test_reset(self):
         self.t.update(1.0, 0.0)
         self.t.update(0.3, 1.0)

@@ -17,6 +17,7 @@ class DamageTrail:
         self._last = fraction
         self._paused_at: Optional[float] = None
         self._frozen: Optional[float] = None
+        self._pending_sync = False
 
     @property
     def value(self) -> Optional[float]:
@@ -48,12 +49,27 @@ class DamageTrail:
             if self._paused_at is None:
                 self._frozen = fraction if self._start is None else self._displayed(now, fraction)
                 self._paused_at = now
+                self._pending_sync = max_changed
+            else:
+                if max_changed:
+                    self._pending_sync = True
+                if fraction < self._last and not self._pending_sync:
+                    # damage while paused: restart the hold from the frozen value on resume
+                    self._start = self._frozen
+                    self._hold_start = now
+                    self._paused_at = now
+            self._last = fraction
+            if self._pending_sync:
+                self._frozen = fraction
+            self._frozen = max(self._frozen, fraction)
             return self._frozen
+        sync = max_changed or self._pending_sync
+        self._pending_sync = False
         if self._paused_at is not None:
             self._hold_start += now - self._paused_at
             self._paused_at = None
             self._frozen = None
-        if self._start is None or max_changed:
+        if self._start is None or sync:
             return self._snap(fraction, now)
         shown = self._displayed(now, self._last)
         if fraction >= shown:
