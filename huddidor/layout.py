@@ -1,13 +1,14 @@
 """Pure HUD geometry: where the frame goes on screen and where its parts sit inside it."""
 
-# Cropped frame height / width. Provisional; re-tuned from the real assets.
+# Cropped frame height / width (assets/health_frame.png, measured by tools/prepare_assets.py).
 FRAME_ASPECT = 695 / 2123
 WIDTH_FRACTION = 0.20
 MIN_FRAME_W = 120
 
-# Trough rect in frame-normalised coords (x0, y0, x1, y1), and the fill/trail rect inside it.
-BAR_BOUNDS = (0.088, 0.541, 0.910, 0.806)
-FILL_INSET = (0.019, 0.153, 0.981, 0.870)
+# Trough rect in frame-normalised coords (x0, y0, x1, y1), and the fill/trail rect inside it
+# (trough-normalised). Measured from the prepared assets; see tools/prepare_assets.py.
+BAR_BOUNDS = (172 / 2123, 349 / 695, 1948 / 2123, 546 / 695)
+FILL_INSET = (38 / 1945, 22 / 216, 1907 / 1945, 186 / 216)
 
 WARNING_GAP = 0.05  # warning text bottom sits this fraction of the frame height above the frame
 
