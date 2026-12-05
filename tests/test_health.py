@@ -41,6 +41,13 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(format_health(29, 100, show_hp=False), '29%')
         self.assertEqual(format_health(500000, 1e6, show_hp=False), '50%')
 
+    def test_percent_agrees_with_shown_numbers(self):
+        # The percentage comes from the displayed (rounded up) HP, so "900 / 900" never says 99%.
+        self.assertEqual(format_health(899.6, 900), '900 / 900 (100%)')
+        self.assertEqual(format_health(899.6, 900, show_hp=False), '100%')
+        self.assertEqual(format_health(629.2, 900), '630 / 900 (70%)')
+        self.assertEqual(format_health(0, 0.4), '0 / 1 (0%)')          # tiny max: no division by zero
+
     def test_shown_hp_never_above_shown_max(self):
         self.assertEqual(format_health(900.4, 900), '901 / 901 (100%)')
         self.assertEqual(format_health(0.4, 0.4), '1 / 1 (100%)')

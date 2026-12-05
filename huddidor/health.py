@@ -56,12 +56,15 @@ def format_health(hp, max_hp, show_hp=True, show_percentage=True):
     if fraction is None:
         return ''
     top = display_max(hp, max_hp)
+    shown_hp = math.ceil(hp)
+    shown_max = max(round(top), shown_hp, 1)
     parts = []
     if show_hp:
-        shown_hp = math.ceil(hp)
-        parts.append('%d / %d' % (shown_hp, max(round(top), shown_hp)))
+        parts.append('%d / %d' % (shown_hp, shown_max))
     if show_percentage:
-        pct = math.floor(fraction * 100 + 1e-9)
+        # From the displayed integers so text and percentage agree (900 / 900 is 100%), but
+        # clamped by the real fraction so 50% always means Normal and 20% never shows in Critical.
+        pct = shown_hp * 100 // shown_max
         if fraction < CRITICAL_AT:
             pct = min(pct, 19)
         elif fraction < DANGER_AT:
