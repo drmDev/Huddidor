@@ -116,6 +116,11 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(cfg, Config())
         self.assertEqual(len(w), 1)
 
+    def test_inline_comments_are_ignored(self):
+        cfg, warnings = load_text('[hud]\nscale = 1.5 ; note\nshow_hp = false # hidden\n'
+                                  '[low_health_alert]\nduration = 3 ;\n')
+        self.assertEqual((cfg.scale, cfg.show_hp, cfg.duration, warnings), (1.5, False, 3.0, []))
+
     def test_config_is_frozen(self):
         with self.assertRaises(Exception):
             Config().scale = 2.0

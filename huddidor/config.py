@@ -56,7 +56,7 @@ def load_config(path):
     d = Config()
     if not os.path.isfile(path):
         return d, []
-    parser = configparser.ConfigParser(interpolation=None)
+    parser = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(';', '#'))
     try:
         with open(path, encoding='utf-8-sig') as f:
             parser.read_file(f)
